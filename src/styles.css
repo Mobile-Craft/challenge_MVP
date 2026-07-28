@@ -71,7 +71,7 @@ input[type=text]{font-family:Ubuntu,sans-serif}
 
 /* ---- Contenido ---- */
 .content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,#12326F 0,#2B5AA8 70px,#C9D8EE 190px,#EFF2F7 280px,#EFF2F7 100%)}
-.screen{padding:0 18px 26px;display:flex;flex-direction:column;gap:14px}
+.screen{padding:16px 18px 26px;display:flex;flex-direction:column;gap:14px}
 
 .card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 4px 16px rgba(11,42,102,.12)}
 .card-flat{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 8px rgba(11,42,102,.07)}
