@@ -126,6 +126,18 @@ input[type=text]{font-family:Ubuntu,sans-serif}
 .toast{position:absolute;left:20px;right:20px;bottom:110px;background:var(--navy);color:#fff;border-radius:14px;padding:14px 16px;font:400 13px/1.4 Ubuntu,sans-serif;box-shadow:0 8px 24px rgba(11,42,102,.35);z-index:20;animation:toast-in .18s ease}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
+/* ---- Pestañas de Código Cash ---- */
+.cash-tabs{display:flex;gap:6px;padding-bottom:4px}
+.cash-tab{
+  flex:1;text-align:center;padding:9px 4px;border-radius:99px;
+  font:500 11.5px Ubuntu,sans-serif;border:1.5px solid var(--border);
+  display:flex;align-items:center;justify-content:center;gap:5px;
+}
+.cash-tab-count{
+  background:rgba(11,42,102,.14);border-radius:99px;padding:1px 6px;
+  font:700 10px Ubuntu,sans-serif;
+}
+
 /* ---- Hoja de trazabilidad ---- */
 .sheet-top{background:#fff;border-radius:20px 20px 0 0;padding:16px 16px 0;box-shadow:0 -2px 12px rgba(11,42,102,.1)}
 .sheet-handle{width:52px;height:5px;border-radius:99px;background:#DDE3EE;margin:0 auto 14px}

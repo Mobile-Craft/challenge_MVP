@@ -90,6 +90,23 @@ export const SPEND_DATA = {
   },
 };
 
+/** Un Código Cash vive 24 horas desde que se genera. */
+export const CODE_TTL = 24 * 60 * 60 * 1000;
+
+export const CASH_TABS = ['Generar', 'Activos', 'Utilizados', 'Cancelados'];
+
+const randomCode = () => String(Math.floor(100000 + Math.random() * 899999));
+
+export const makeCode = (memberId, amount, ageMs = 0) => ({
+  id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+  memberId,
+  amount,
+  code: randomCode(),
+  createdAt: Date.now() - ageMs,
+  expiresAt: Date.now() - ageMs + CODE_TTL,
+  status: 'active',
+});
+
 export const SCREEN_TITLES = {
   products: 'Productos',
   offer: 'Cuenta Familia',
@@ -113,7 +130,7 @@ export const initialState = () => ({
   toast: '',
   active: productoActivo(),
   roleFilter: 'Todos',
-  cashTab: 'Activos',
+  cashTab: 'Generar',
   openBlocks: 2,
   spendTab: 'cat',
   spendDays: 30,
@@ -124,6 +141,7 @@ export const initialState = () => ({
   blocks: structuredClone(BLOCKS),
   members: structuredClone(MEMBERS),
   rules: { atm: true, online: false, night: true },
-  atm: { state: 'idle', who: 2, amount: 2000, code: '', left: 300 },
+  // Se siembra un código vigente para que la pestaña "Activos" tenga contenido.
+  atm: { who: 2, amount: 2000, viewing: null, codes: [makeCode(4, 1500, 3 * 60 * 60 * 1000)] },
   filter: 'Todos',
 });

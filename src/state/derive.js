@@ -2,6 +2,8 @@ import { fmt, fmtShort, money } from '../lib/format.js';
 import {
   ALL_TXNS,
   BUDGET_TOTAL,
+  CASH_TABS,
+  CODE_TTL,
   CASH_CANCELLED,
   CASH_USED,
   CATEGORY_DEFS,
@@ -13,11 +15,54 @@ import {
   SPEND_PALETTE,
 } from '../data/mock.js';
 
+const pad = (n) => String(n).padStart(2, '0');
+
+/** 23:59:07 — cuenta regresiva exacta. */
+const hms = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return `${pad(Math.floor(t / 3600))}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
+};
+
+/** "21 h 5 min" — para listados y para el mensaje que se comparte. */
+const humanLeft = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  if (h > 0) return `${h} h ${m} min`;
+  return m > 0 ? `${m} min` : 'menos de 1 min';
+};
+
+/**
+ * Usa la hoja de compartir del sistema. Si el navegador no la soporta
+ * (escritorio, sobre todo), copia el mensaje al portapapeles.
+ */
+async function shareCode(c, m, left, flash) {
+  const texto =
+    `Hola ${m.first}, tienes un Código Cash de ${fmtShort(c.amount)}.\n` +
+    `Código: ${c.code}\n` +
+    `Válido por ${humanLeft(left)} más.`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Código Cash', text: texto });
+    } catch (e) {
+      if (e.name !== 'AbortError') flash('No se pudo abrir el menú de compartir.');
+    }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(texto);
+    flash('Mensaje copiado. Pégalo donde quieras enviarlo.');
+  } catch {
+    flash(`Código ${c.code} para ${m.first}.`);
+  }
+}
+
 /**
  * Calcula todos los valores derivados de la pantalla a partir del estado.
  * Port directo de la lógica del diseño (renderVals) a una función pura.
  */
-export function derive(s, { setState, flash, go, pop, startCode, stopCode }) {
+export function derive(s, { setState, flash, go, pop, generateCode, cancelCode, viewCode }, now) {
   const spent = s.members.reduce((a, m) => a + m.spent, 0);
   const assigned = s.members.reduce((a, m) => a + m.limit, 0);
   const sel = s.members.find((m) => m.id === s.selId) || s.members[0];
@@ -95,8 +140,54 @@ export function derive(s, { setState, flash, go, pop, startCode, stopCode }) {
 
   // --- Código Cash ---
   const atmMember = s.members.find((m) => m.id === s.atm.who) || s.members[0];
-  const mm = String(Math.floor(s.atm.left / 60)).padStart(2, '0');
-  const ss = String(s.atm.left % 60).padStart(2, '0');
+  const memberOf = (id) => s.members.find((m) => m.id === id) || s.members[0];
+
+  const isLive = (c) => c.status === 'active' && c.expiresAt > now;
+  const activeCodes = s.atm.codes.filter(isLive);
+  const viewing = s.atm.codes.find((c) => c.id === s.atm.viewing && isLive(c)) || null;
+
+  const decorateCode = (c) => {
+    const m = memberOf(c.memberId);
+    const left = c.expiresAt - now;
+    return {
+      id: c.id,
+      code: c.code,
+      digits: c.code.split(''),
+      amount: c.amount,
+      amountStr: fmtShort(c.amount),
+      who: m.name,
+      first: m.first,
+      initials: m.initials,
+      color: m.color,
+      left,
+      countdown: hms(left),
+      leftLabel: humanLeft(left),
+      pct: Math.max(0, Math.round((left / CODE_TTL) * 100)),
+      open: () => viewCode(c.id),
+      cancel: () => { cancelCode(c.id); flash('Código anulado.'); },
+      share: () => shareCode(c, m, left, flash),
+    };
+  };
+
+  // Los códigos anulados o vencidos en esta sesión se suman al histórico mock.
+  const cancelledList = [
+    ...s.atm.codes
+      .filter((c) => !isLive(c))
+      .map((c) => {
+        const m = memberOf(c.memberId);
+        const cancelado = c.status === 'cancelled';
+        return {
+          who: m.name,
+          initials: m.initials,
+          color: m.color,
+          meta: cancelado ? 'Anulado por la titular · hoy' : 'Venció sin cobrarse · hoy',
+          amount: fmtShort(c.amount),
+          state: cancelado ? 'CANCELADO' : 'EXPIRADO',
+          stColor: cancelado ? '#B03A2E' : '#8C9AB5',
+        };
+      }),
+    ...CASH_CANCELLED,
+  ];
 
   // --- Trazabilidad ---
   const decorate = (t) => ({
@@ -219,12 +310,24 @@ export function derive(s, { setState, flash, go, pop, startCode, stopCode }) {
     isSpend: s.screen === 'spend',
     showBack: s.screen !== 'app',
     title: s.screen === 'member' ? sel.first : SCREEN_TITLES[s.screen] || '',
-    back: pop,
+    // El detalle de un código no es una pantalla de la pila, así que atrás
+    // debe cerrarlo primero y solo entonces salir de Código Cash.
+    back: () => {
+      if (s.screen === 'cash' && viewing) {
+        setState({ atm: { ...s.atm, viewing: null } });
+        return;
+      }
+      pop();
+    },
     goHub: () => go('hub'),
     goProducts: () => go('products'),
     goOffer: () => go('offer'),
     goBudget: () => go('budget'),
-    goCash: () => go('cash'),
+    // Siempre entra por el formulario, aunque ya existan códigos vigentes.
+    goCash: () => {
+      setState({ cashTab: 'Generar', atm: { ...s.atm, viewing: null } });
+      go('cash');
+    },
     goAlerts: () => go('alerts'),
     goSpend: () => go('spend'),
     goAddMember: () => go('addMember'),
@@ -350,22 +453,24 @@ export function derive(s, { setState, flash, go, pop, startCode, stopCode }) {
     blockMembers,
 
     // Código Cash
-    cashTabs: ['Activos', 'Utilizados', 'Cancelados / Expirados'].map((t) => ({
+    cashTab: s.cashTab,
+    cashTabs: CASH_TABS.map((t) => ({
       label: t,
-      select: () => setState({ cashTab: t }),
+      count: t === 'Activos' ? activeCodes.length : 0,
+      select: () => setState({ cashTab: t, atm: { ...s.atm, viewing: null } }),
       bg: s.cashTab === t ? '#F07E13' : '#fff',
       color: s.cashTab === t ? '#fff' : '#0B2A66',
       border: s.cashTab === t ? '#F07E13' : '#DDE3EE',
     })),
-    cashForm: s.cashTab === 'Activos',
-    cashHistory: s.cashTab !== 'Activos',
-    cashList: s.cashTab === 'Utilizados' ? CASH_USED : CASH_CANCELLED,
+    cashList: s.cashTab === 'Utilizados' ? CASH_USED : cancelledList,
     cashEmpty:
       s.cashTab === 'Utilizados'
         ? 'Solo se muestran los códigos cobrados en los últimos 30 días.'
-        : 'Los códigos no cobrados en 5 minutos expiran automáticamente.',
-    atmIdle: s.atm.state === 'idle',
-    atmActive: s.atm.state === 'active',
+        : 'Los códigos no cobrados en 24 horas expiran automáticamente.',
+    activeCodes: activeCodes.map(decorateCode),
+    activeEmpty: 'No tienes códigos activos ahora mismo.',
+    viewingCode: viewing ? decorateCode(viewing) : null,
+    closeCode: () => setState({ atm: { ...s.atm, viewing: null } }),
     atmWho: atmMember.first,
     atmAmount: s.atm.amount,
     atmAmountStr: fmtShort(s.atm.amount),
@@ -374,12 +479,7 @@ export function derive(s, { setState, flash, go, pop, startCode, stopCode }) {
       const v = Number(e.target.value);
       setState((x) => ({ atm: { ...x.atm, amount: v } }));
     },
-    generateCode: () => startCode(),
-    cancelCode: () => { stopCode(); flash('Código anulado.'); },
-    shareCode: () => flash(`Código Cash enviado a ${atmMember.first} por notificación.`),
-    codeDigits: (s.atm.code || '------').split(''),
-    countdown: `${mm}:${ss}`,
-    codePct: Math.round((s.atm.left / 300) * 100),
+    generateCode,
 
     // Alta de integrante
     newKinds: NEW_KINDS.map((k) => ({

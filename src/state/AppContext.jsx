@@ -1,5 +1,5 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { initialState } from '../data/mock.js';
+import { initialState, makeCode } from '../data/mock.js';
 import { derive } from './derive.js';
 
 const AppContext = createContext(null);
@@ -37,33 +37,47 @@ export function AppProvider({ children }) {
     });
   }, [setState]);
 
-  const startCode = useCallback(() => {
-    const code = String(Math.floor(100000 + Math.random() * 899999));
-    setState((s) => ({ atm: { ...s.atm, state: 'active', code, left: 300 } }));
-    clearInterval(codeTimer.current);
-    codeTimer.current = setInterval(() => {
-      setState((s) => {
-        const left = s.atm.left - 1;
-        if (left <= 0) {
-          clearInterval(codeTimer.current);
-          return { atm: { ...s.atm, state: 'idle', left: 300 } };
-        }
-        return { atm: { ...s.atm, left } };
-      });
-    }, 1000);
+  const generateCode = useCallback(() => {
+    setState((s) => {
+      const code = makeCode(s.atm.who, s.atm.amount);
+      return { atm: { ...s.atm, codes: [code, ...s.atm.codes], viewing: code.id } };
+    });
   }, [setState]);
 
-  const stopCode = useCallback(() => {
-    clearInterval(codeTimer.current);
-    setState((s) => ({ atm: { ...s.atm, state: 'idle', left: 300 } }));
+  const cancelCode = useCallback((id) => {
+    setState((s) => ({
+      atm: {
+        ...s.atm,
+        viewing: s.atm.viewing === id ? null : s.atm.viewing,
+        codes: s.atm.codes.map((c) => (c.id === id ? { ...c, status: 'cancelled' } : c)),
+      },
+    }));
   }, [setState]);
+
+  const viewCode = useCallback((id) => {
+    setState((s) => ({ atm: { ...s.atm, viewing: id } }));
+  }, [setState]);
+
+  // Con códigos de 24 h basta refrescar el reloj cada segundo mientras alguno
+  // siga vigente; al expirar el último, el intervalo se apaga solo.
+  const [now, setNow] = useState(() => Date.now());
+  const codes = state.atm.codes;
+  useEffect(() => {
+    const anyActive = () => codes.some((c) => c.status === 'active' && c.expiresAt > Date.now());
+    if (!anyActive()) return;
+    codeTimer.current = setInterval(() => {
+      setNow(Date.now());
+      if (!anyActive()) clearInterval(codeTimer.current);
+    }, 1000);
+    return () => clearInterval(codeTimer.current);
+  }, [codes]);
 
   const api = useMemo(
-    () => ({ setState, flash, go, pop, startCode, stopCode }),
-    [setState, flash, go, pop, startCode, stopCode]
+    () => ({ setState, flash, go, pop, generateCode, cancelCode, viewCode }),
+    [setState, flash, go, pop, generateCode, cancelCode, viewCode]
   );
 
-  const value = useMemo(() => ({ state, ...api, v: derive(state, api) }), [state, api]);
+  const value = useMemo(() => ({ state, ...api, v: derive(state, api, now) }), [state, api, now]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
