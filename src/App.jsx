@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './state/AppContext.jsx';
+import { InstallProvider } from './state/InstallContext.jsx';
+import InstallPrompt from './components/InstallPrompt.jsx';
 import Header from './components/Header.jsx';
 import BottomNav from './components/BottomNav.jsx';
 import Drawer from './components/Drawer.jsx';
@@ -53,14 +55,17 @@ function Phone() {
       {v.isAdult && <DependentView variant="mayor" />}
       {v.drawer && <Drawer />}
       {v.toast && <div className="toast" role="status">{v.toast}</div>}
+      <InstallPrompt />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <AppProvider>
-      <Phone />
-    </AppProvider>
+    <InstallProvider>
+      <AppProvider>
+        <Phone />
+      </AppProvider>
+    </InstallProvider>
   );
 }

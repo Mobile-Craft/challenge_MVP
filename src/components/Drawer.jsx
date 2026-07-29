@@ -1,8 +1,10 @@
 import { useApp } from '../state/AppContext.jsx';
+import { useInstall } from '../state/InstallContext.jsx';
 import { Toggle } from './ui.jsx';
 
 export default function Drawer() {
   const { v } = useApp();
+  const { installed, openInstall } = useInstall();
 
   return (
     <>
@@ -48,6 +50,23 @@ export default function Drawer() {
               {l.locked && <span className="locked-badge">SOLO TITULAR</span>}
             </button>
           ))}
+
+          {!installed && (
+            <button
+              type="button"
+              className="drawer-link"
+              onClick={() => { v.closeDrawer(); openInstall(); }}
+            >
+              <span style={{ font: '400 14px Ubuntu,sans-serif', color: '#0B2A66', flex: 1 }}>
+                Instalar la app
+              </span>
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="#0E7C9B" strokeWidth="1.7"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 2.8v9.4M6.4 8.8 10 12.4l3.6-3.6" />
+                <path d="M3.6 13.6v2.1a1.5 1.5 0 0 0 1.5 1.5h9.8a1.5 1.5 0 0 0 1.5-1.5v-2.1" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </>

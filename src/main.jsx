@@ -8,3 +8,13 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+
+// El service worker solo se registra en producción: en desarrollo interferiría
+// con el hot reload de Vite.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* sin service worker la app sigue funcionando, solo no se instala */
+    });
+  });
+}
